@@ -1,0 +1,405 @@
+/* =========================================
+   1. RESET DASAR & WALLPAPER GLOBAL
+   ========================================= */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    -webkit-tap-highlight-color: transparent; /* Hilangkan kedip biru saat tap di Android */
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    color: #333;
+
+    /* Wallpaper Global */
+    background-image: url('menu-jpg/gourmet-ramen-noodles-steaming-bowl-generated-by-ai.jpg');
+    background-attachment: fixed; /* Parallax effect */
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    
+    /* Overlay gelap agar teks terbaca */
+    background-color: rgba(0, 0, 0, 0.6); 
+    background-blend-mode: overlay;
+}
+
+/* =========================================
+   2. TAMPILAN LANDING PAGE
+   ========================================= */
+.landing-container {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+.main-title {
+    font-size: 3.5rem;
+    font-weight: 800;
+    font-style: italic;
+    line-height: 1.2;
+    margin-bottom: 40px;
+    color: #ffffff;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.7);
+}
+
+.btn-rounded {
+    background-color: #a12323; /* Merah */
+    color: white;
+    padding: 15px 40px;
+    border-radius: 50px;
+    border: none;
+    font-size: 1.1rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+    transition: transform 0.2s, background-color 0.2s;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+}
+
+.btn-rounded:hover {
+    background-color: #8a1c1c;
+    transform: scale(1.05);
+}
+
+.btn-rounded:active {
+    transform: scale(0.95);
+}
+
+/* =========================================
+   3. TAMPILAN MENU PAGE (GRID SYSTEM)
+   ========================================= */
+.menu-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px;
+    padding-bottom: 50px;
+}
+
+.menu-header {
+    text-align: center;
+    font-size: 2rem;
+    margin: 30px 0 40px 0;
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+}
+
+/* Grid Responsif */
+.menu-grid {
+    display: grid;
+    gap: 20px;
+    grid-template-columns: 1fr; /* Default HP: 1 Kolom */
+}
+
+/* Tablet: 2 Kolom */
+@media (min-width: 768px) {
+    .menu-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* Laptop/PC: 4 Kolom */
+@media (min-width: 1024px) {
+    .menu-grid {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+/* =========================================
+   4. DESAIN KARTU MAKANAN
+   ========================================= */
+.card {
+    background-color: #5a0909; /* Merah Gelap */
+    border-radius: 15px;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+    transition: transform 0.2s;
+}
+
+.card:hover {
+    transform: translateY(-5px);
+}
+
+.card-img-placeholder {
+    width: 100%;
+    height: 200px;
+    background-color: #757575;
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.card-img-placeholder img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.pill-text {
+    background-color: #a12323;
+    color: white;
+    width: 100%;
+    padding: 8px;
+    border-radius: 20px;
+    text-align: center;
+}
+
+.pill-text h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.pill-desc {
+    background-color: #a12323;
+    color: white;
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    height: 80px; /* Tinggi tetap */
+    overflow-y: auto; /* Scroll jika teks panjang */
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    text-align: center;
+}
+
+/* Sembunyikan Scrollbar tapi tetap bisa scroll */
+.pill-desc::-webkit-scrollbar {
+    width: 0px;
+    background: transparent;
+}
+
+.btn-scan {
+    display: inline-block;
+    background-color: #ffffff;
+    color: #a12323;
+    padding: 10px 30px;
+    border-radius: 20px;
+    border: none;
+    font-size: 0.9rem;
+    font-weight: bold;
+    cursor: pointer;
+    text-decoration: none;
+    margin-top: 5px;
+    transition: background-color 0.2s;
+}
+
+.btn-scan:hover {
+    background-color: #e0e0e0;
+}
+
+/* =========================================
+   5. UI ELEMENT HALAMAN SCAN (TOMBOL & SLIDER)
+   ========================================= */
+
+/* Tombol Kembali */
+#btn-back {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    z-index: 1000; /* Z-Index tinggi agar di atas kamera */
+    background-color: #a12323;
+    color: white;
+    border: 2px solid white;
+    padding: 10px 20px;
+    border-radius: 50px;
+    font-weight: bold;
+    cursor: pointer;
+    text-decoration: none;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+}
+
+/* Panel Informasi Marker */
+#info-panel {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    z-index: 999;
+    pointer-events: none;
+}
+
+#info-panel h2 {
+    color: white;
+    text-shadow: 2px 2px 4px #000;
+    margin-top: 20px;
+}
+
+#info-panel p {
+    color: #ffeb3b; /* Kuning */
+    font-weight: bold;
+    text-shadow: 1px 1px 2px #000;
+}
+
+/* Container Slider Zoom */
+#camera-zoom-container {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 80%;
+    max-width: 400px;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background-color: rgba(0, 0, 0, 0.5); /* Background hitam transparan */
+    padding: 10px;
+    border-radius: 20px;
+}
+
+#camera-zoom-container span {
+    color: white;
+    font-family: sans-serif;
+    font-size: 14px;
+    margin-bottom: 5px;
+    text-shadow: 1px 1px 2px black;
+}
+
+#zoom-slider {
+    width: 100%;
+    cursor: pointer;
+}
+
+/* =========================================
+   6. SETUP KHUSUS HALAMAN AR (SCAN) - FIX ANDROID
+   ========================================= */
+
+/* 1. KUNCI BODY KHUSUS AR (PENTING!)
+   Menggunakan 'fixed' agar layar tidak bisa di-scroll di Android.
+   Background transparan mutlak agar kamera terlihat.
+*/
+body.ar-mode, html.ar-mode {
+    position: fixed !important; /* Kunci mati layar (Anti-Scroll) */
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden !important;
+    background: transparent !important; 
+    background-color: rgba(0,0,0,0) !important;
+    background-image: none !important; /* Hapus wallpaper ramen */
+}
+
+/* 2. PAKSA VIDEO KAMERA PENUH LAYAR
+   Mengatasi layar putih atau video gepeng di HP rasio panjang.
+*/
+/* PERBAIKAN KAMERA FINAL (ANTI-CROP PARAH) */
+#arjs-video {
+    width: auto !important;
+    height: auto !important;
+    min-width: 100% !important;
+    min-height: 100% !important;
+    
+    /* Sentering Absolut: Memastikan titik tengah video ada di tengah layar */
+    position: absolute !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    
+    object-fit: cover !important;
+    z-index: -2 !important;
+    margin: 0 !important;
+}
+
+/* 3. KONTAINER UI (HEADER & FOOTER)
+   Menggunakan Flexbox untuk memisahkan Nama (Atas) dan Harga (Bawah).
+*/
+.ar-ui-container {
+    position: fixed; /* Fixed agar tidak ikut gerak saat keyboard/browser bar muncul */
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none; /* Sentuhan tembus ke model 3D */
+    z-index: 999;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between; 
+}
+
+/* HEADER (Nama Makanan) */
+.top-header {
+    width: 100%;
+    text-align: center;
+    padding-top: 60px; /* Jarak aman dari poni HP */
+    pointer-events: auto;
+}
+
+.top-header h1 {
+    color: white;
+    font-size: 1.8rem; /* Ukuran pas untuk HP */
+    font-weight: 800;
+    text-transform: uppercase;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+    background: rgba(161, 35, 35, 0.9);
+    padding: 8px 25px;
+    border-radius: 50px;
+    display: inline-block;
+    border: 2px solid white;
+    margin: 0;
+    max-width: 90%;
+}
+
+/* FOOTER (Harga Makanan) */
+.bottom-footer {
+    width: 100%;
+    text-align: center;
+    padding-bottom: 40px; /* Jarak aman dari tombol navigasi bawah */
+    pointer-events: auto;
+}
+
+.bottom-footer h2 {
+    color: #ffeb3b;
+    font-size: 1.8rem;
+    font-weight: bold;
+    text-shadow: 2px 2px 4px black;
+    background: rgba(0, 0, 0, 0.8);
+    padding: 10px 40px;
+    border-radius: 50px;
+    display: inline-block;
+    border: 2px solid #ffeb3b;
+    margin: 0;
+}
+
+/* 4. FIX TOMBOL KEMBALI */
+#btn-back {
+    position: fixed; /* Fixed agar tetap di pojok kiri atas */
+    top: 20px;
+    left: 20px;
+    background-color: white;
+    color: #a12323;
+    padding: 10px 20px;
+    border-radius: 30px;
+    text-decoration: none;
+    font-weight: bold;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    pointer-events: auto;
+    z-index: 1000;
+}
+
+/* Sembunyikan elemen sisa (jika ada) */
+#camera-zoom-container, #info-panel {
+    display: none !important;
+}

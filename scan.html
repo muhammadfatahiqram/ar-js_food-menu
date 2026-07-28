@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="id" class="ar-mode">
+<head>
+    <meta charset="UTF-8">
+    <title>Atariki Japan AR</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
+    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+    
+    <style>
+        /* --- CSS TAMBAHAN UNTUK PEREKAM SKRIPSI --- */
+        
+        /* 1. Status Perekam (Pojok Kiri Atas) */
+        #rec-status {
+            position: fixed; top: 10px; left: 10px;
+            background: rgba(0,0,0,0.8); color: yellow;
+            padding: 8px 12px; border-radius: 8px; font-size: 12px;
+            font-family: monospace; z-index: 99999; display: block;
+            border: 1px solid yellow;
+        }
+
+        /* 2. Tombol Download (Muncul Saat Marker Ketemu) */
+        #btn-smart-download {
+            display: none; /* Default sembunyi */
+            position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%);
+            background-color: #28a745; color: white;
+            padding: 12px 25px; border: none; border-radius: 50px;
+            font-weight: bold; font-size: 0.9rem;
+            z-index: 99999; cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            animation: popUp 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popUp { from { transform: translateX(-50%) scale(0); } to { transform: translateX(-50%) scale(1); } }
+        
+        /* CSS Reset Video agar tidak hitam */
+        video { z-index: -1 !important; }
+    </style>
+
+    <script>
+        /* global AFRAME, THREE */
+
+        // --- 1. KOMPONEN GESTURE DETECTOR (BAWAAN ANDA) ---
+        AFRAME.registerComponent("gesture-detector", {
+          schema: { element: { default: "" } },
+          init: function() {
+            this.targetElement = this.data.element && document.querySelector(this.data.element);
+            if (!this.targetElement) { this.targetElement = this.el; }
+            this.internalState = { previousState: null };
+            this.emitGestureEvent = this.emitGestureEvent.bind(this);
+            this.targetElement.addEventListener("touchstart", this.emitGestureEvent);
+            this.targetElement.addEventListener("touchend", this.emitGestureEvent);
+            this.targetElement.addEventListener("touchmove", this.emitGestureEvent);
+          },
+          remove: function() {
+            this.targetElement.removeEventListener("touchstart", this.emitGestureEvent);
+            this.targetElement.removeEventListener("touchend", this.emitGestureEvent);
+            this.targetElement.removeEventListener("touchmove", this.emitGestureEvent);
+          },
+          emitGestureEvent: function(event) {
+            const currentState = this.getTouchState(event);
+            const previousState = this.internalState.previousState;
+            const gestureContinues = previousState && currentState && currentState.touchCount == previousState.touchCount;
+            const gestureEnded = previousState && !gestureContinues;
+            const gestureStarted = currentState && !gestureContinues;
+
+            if (gestureEnded) {
+              const eventName = this.getEventPrefix(previousState.touchCount) + "fingerend";
+              this.el.emit(eventName, previousState);
+              this.internalState.previousState = null;
+            }
+            if (gestureStarted) {
+              currentState.startTime = performance.now();
+              currentState.startPosition = currentState.position;
+              currentState.startSpread = currentState.spread;
+              const eventName = this.getEventPrefix(currentState.touchCount) + "fingerstart";
+              this.el.emit(eventName, currentState);
+              this.internalState.previousState = currentState;
+            }
+            if (gestureContinues) {
+              const eventElapsed = performance.now() - previousState.startTime;
+              const eventName = this.getEventPrefix(currentState.touchCount) + "fingermove";
+              const eventDetail = {
+                positionChange: {
+                  x: currentState.position.x - previousState.position.x,
+                  y: currentState.position.y - previousState.position.y
+                },
+                spreadChange: currentState.spread - previousState.spread,
+                startSpread: currentState.startSpread,
+                position: currentState.position,
+                spread: currentState.spread
+              };
+              this.el.emit(eventName, eventDetail);
+              this.internalState.previousState = currentState;
+            }
+          },
+          getTouchState: function(event) {
+            if (event.touches.length === 0) { return null; }
+            const touchList = [];
+            for (let i = 0; i < event.touches.length; i++) { touchList.push(event.touches[i]); }
+            const touchState = { touchCount: touchList.length };
+            const centerPositionRawX = touchList.reduce((sum, touch) => sum + touch.clientX, 0) / touchList.length;
+            const centerPositionRawY = touchList.reduce((sum, touch) => sum + touch.clientY, 0) / touchList.length;
+            touchState.position = { x: centerPositionRawX, y: centerPositionRawY };
+            if (touchList.length >= 2) {
+              const spread = Math.abs(touchList[0].clientX - touchList[1].clientX) + Math.abs(touchList[0].clientY - touchList[1].clientY);
+              touchState.spread = spread;
+            }
+            return touchState;
+          },
+          getEventPrefix: function(touchCount) {
+            const numberNames = ["one", "two", "three", "many"];
+            return numberNames[Math.min(touchCount, 4) - 1];
+          }
+        });
+
+        // --- 2. KOMPONEN GESTURE HANDLER (BAWAAN ANDA) ---
+        AFRAME.registerComponent("gesture-handler", {
+          schema: {
+            enabled: { default: true },
+            rotationFactor: { default: 5 },
+            minScale: { default: 0.5 },
+            maxScale: { default: 15 },
+          },
+          init: function() {
+            this.handleScale = this.handleScale.bind(this);
+            this.handleRotation = this.handleRotation.bind(this);
+            this.isVisible = false;
+
+            this.el.sceneEl.addEventListener("markerFound", (e) => { this.isVisible = true; });
+            this.el.sceneEl.addEventListener("markerLost", (e) => { this.isVisible = false; });
+          },
+          update: function() {
+            if (this.data.enabled) {
+              this.el.sceneEl.addEventListener("onefingermove", this.handleRotation);
+              this.el.sceneEl.addEventListener("twofingermove", this.handleScale);
+            } else {
+              this.el.sceneEl.removeEventListener("onefingermove", this.handleRotation);
+              this.el.sceneEl.removeEventListener("twofingermove", this.handleScale);
+            }
+          },
+          remove: function() {
+            this.el.sceneEl.removeEventListener("onefingermove", this.handleRotation);
+            this.el.sceneEl.removeEventListener("twofingermove", this.handleScale);
+          },
+          handleRotation: function(event) {
+            if (this.isVisible) {
+              this.el.object3D.rotation.y += event.detail.positionChange.x * this.data.rotationFactor * 0.005;
+              this.el.object3D.rotation.x += event.detail.positionChange.y * this.data.rotationFactor * 0.005;
+            }
+          },
+          handleScale: function(event) {
+            if (this.isVisible) {
+              var currentScale = this.el.object3D.scale.x;
+              var zoomSpeed = 0.05; 
+              if (event.detail.spreadChange > 0) {
+                currentScale += zoomSpeed;
+              } else if (event.detail.spreadChange < 0) {
+                currentScale -= zoomSpeed;
+              }
+              if (currentScale < this.data.minScale) currentScale = this.data.minScale;
+              if (currentScale > this.data.maxScale) currentScale = this.data.maxScale;
+              this.el.object3D.scale.set(currentScale, currentScale, currentScale);
+            }
+          }
+        });
+    </script>
+</head>
+
+<body class="ar-mode">
+
+    <a href="menu.html" id="btn-back">← Kembali</a>
+
+    <div id="rec-status">🔴 Merekam Buffer (Menunggu Marker)...</div>
+    <button id="btn-smart-download" onclick="downloadLog()">
+        ✅ Marker Terdeteksi! <br> Unduh Analisis Matriks
+    </button>
+
+    <div class="ar-ui-container">
+        <div class="top-header">
+            <h1 id="food-name">Cari Marker...</h1>
+        </div>
+        <div class="bottom-footer">
+            <h2 id="food-price">--</h2>
+        </div>
+    </div>
+
+    <a-scene 
+        embedded 
+        arjs="sourceType: webcam; debugUIEnabled: false; detectionMode: mono; sourceWidth:1280; sourceHeight:960; displayWidth: 1280; displayHeight: 960;"
+        renderer="logarithmicDepthBuffer: true; precision: medium;"
+        vr-mode-ui="enabled: false"
+        gesture-detector 
+        id="scene">
+
+        <a-light type="ambient" color="#ffffff" intensity="1.2"></a-light>
+        <a-light type="directional" color="#ffffff" intensity="1" position="-1 1 0"></a-light>
+
+        <a-marker type="pattern" url="assets/marker_mazesoba_ramen.patt" id="m1" emitevents="true" raycaster="objects: .clickable" cursor="fuse: false; rayOrigin: mouse;">
+            <a-entity position="0 0 0" scale="0.5 0.5 0.5" class="clickable" gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;" gltf-model="assets/asset_mazesoba_ramen.glb" animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear"></a-entity>
+        </a-marker>
+
+        <a-marker type="pattern" url="assets/marker-karage.patt" id="m2" emitevents="true" raycaster="objects: .clickable" cursor="fuse: false; rayOrigin: mouse;">
+            <a-entity position="0 0 0" scale="0.5 0.5 0.5" class="clickable" gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;" gltf-model="assets/asset_karage.glb" animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear"></a-entity>
+        </a-marker>
+
+        <a-marker type="pattern" url="assets/marker-gyoza.patt" id="m3" emitevents="true" raycaster="objects: .clickable" cursor="fuse: false; rayOrigin: mouse;">
+            <a-entity position="0 0 0" scale="0.5 0.5 0.5" class="clickable" gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;" gltf-model="assets/asset-gyoza.glb" animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear"></a-entity>
+        </a-marker>
+
+        <a-marker type="pattern" url="assets/marker_pudding.patt" id="m4" emitevents="true" raycaster="objects: .clickable" cursor="fuse: false; rayOrigin: mouse;">
+            <a-entity position="0 0 0" scale="0.5 0.5 0.5" class="clickable" gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;" gltf-model="assets/asset_pudding.glb" animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear"></a-entity>
+        </a-marker>
+
+        <a-marker type="pattern" url="assets/pattern-beef-curry.patt" id="m5" emitevents="true" raycaster="objects: .clickable" cursor="fuse: false; rayOrigin: mouse;">
+            <a-entity position="0 0 0" scale="0.5 0.5 0.5" class="clickable" gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;" gltf-model="assets/beef-curry.glb" animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear"></a-entity>
+        </a-marker>
+
+        <a-marker type="pattern" url="assets/pattern-takoyaki.patt" id="m6" emitevents="true" raycaster="objects: .clickable" cursor="fuse: false; rayOrigin: mouse;">
+            <a-entity position="0 0 0" scale="0.5 0.5 0.5" class="clickable" gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;" gltf-model="assets/takoyaki.glb" animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear"></a-entity>
+        </a-marker>
+
+        <a-marker type="pattern" url="assets/pattern-Dimsum_Mentai.patt" id="m7" emitevents="true" raycaster="objects: .clickable" cursor="fuse: false; rayOrigin: mouse;">
+            <a-entity position="0 0 0" scale="0.5 0.5 0.5" class="clickable" gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;" gltf-model="assets/dimsum-mentai.glb" animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear"></a-entity>
+        </a-marker>
+
+        <a-marker type="pattern" url="assets/pattern-Beef_Ramen.patt" id="m8" emitevents="true" raycaster="objects: .clickable" cursor="fuse: false; rayOrigin: mouse;">
+            <a-entity position="0 0 0" scale="0.5 0.5 0.5" class="clickable" gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;" gltf-model="assets/beef-ramen.glb" animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear"></a-entity>
+        </a-marker>
+
+        <a-entity camera></a-entity>
+    </a-scene>
+
+    <script>
+        /* --- 1. CONFIG UI MAKANAN (ASLI ANDA) --- */
+        const menuData = {
+            "m1": { name: "Mazesoba Ramen", price: "Rp 39.000" },
+            "m2": { name: "Karaage",        price: "Rp 29.000" },
+            "m3": { name: "Gyoza",          price: "Rp 29.000" },
+            "m4": { name: "Pudding",        price: "Rp 22.000" },
+            "m5": { name: "Beef Curry",     price: "Rp 49.000" },
+            "m6": { name: "Takoyaki",       price: "Rp 22.000" },
+            "m7": { name: "Dimsum Mentai",  price: "Rp 32.000" },
+            "m8": { name: "Beef Ramen",     price: "Rp 42.000" }
+        };
+
+        const nameEl = document.getElementById('food-name');
+        const priceEl = document.getElementById('food-price');
+        const priceContainer = document.querySelector('.bottom-footer h2');
+        priceContainer.style.display = 'none';
+
+        function showInfo(id) {
+            if(menuData[id]) {
+                nameEl.innerText = menuData[id].name;
+                priceEl.innerText = menuData[id].price;
+                priceContainer.style.display = 'inline-block';
+            }
+        }
+
+        function hideInfo() {
+            nameEl.innerText = "Cari Marker...";
+            priceContainer.style.display = 'none';
+        }
+
+        /* --- 2. LOGIKA PEREKAM MATRIKS (TAMBAHAN SKRIPSI) --- */
+        const BUFFER_SIZE = 5;      
+        const RECORD_INTERVAL = 200; 
+        const GRID_SIZE = 16;       
+        let matrixBuffer = [];      
+        let isLogCaptured = false;  // Kunci agar cuma rekam 1x saat pertama ketemu
+        let recorderInterval;       
+        let finalLogContent = "";   
+
+        // Mulai Merekam Buffer saat halaman load
+        window.onload = function() {
+            startBufferRecording();
+        };
+
+        function startBufferRecording() {
+            recorderInterval = setInterval(() => {
+                if (isLogCaptured) return; // Stop jika sudah ketemu
+
+                const video = document.querySelector('video');
+                // Cek apakah video kamera sudah siap
+                if (!video || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+
+                const matrixString = getMatrixFromVideo(video); 
+                
+                matrixBuffer.push({
+                    timestamp: new Date().toLocaleTimeString(),
+                    data: matrixString
+                });
+
+                if (matrixBuffer.length > BUFFER_SIZE) {
+                    matrixBuffer.shift(); 
+                }
+            }, RECORD_INTERVAL);
+        }
+
+        /* --- 3. EVENT LISTENER (GABUNGAN UI & PEREKAM) --- */
+        Object.keys(menuData).forEach(markerId => {
+            const marker = document.getElementById(markerId);
+            if (marker) {
+                // SAAT MARKER KETEMU
+                marker.addEventListener('markerFound', () => {
+                    // A. Jalankan UI Asli Anda
+                    showInfo(markerId); 
+
+                    // B. Jalankan Logika Perekam Skripsi (Cuma 1x saja)
+                    if (!isLogCaptured) {
+                        isLogCaptured = true; 
+                        clearInterval(recorderInterval); // Stop looping
+                        
+                        // Ubah Status UI
+                        document.getElementById('rec-status').innerText = "✅ DATA TERTANGKAP!";
+                        document.getElementById('rec-status').style.color = "lime";
+                        document.getElementById('rec-status').style.borderColor = "lime";
+
+                        // Ambil Frame SUKSES
+                        const video = document.querySelector('video');
+                        const successMatrix = getMatrixFromVideo(video);
+
+                        // Gabungkan Data
+                        compileFinalLog(successMatrix, menuData[markerId].name);
+
+                        // Munculkan Tombol
+                        document.getElementById('btn-smart-download').style.display = 'block';
+                    }
+                });
+
+                // SAAT MARKER HILANG
+                marker.addEventListener('markerLost', () => {
+                    hideInfo(); // UI Asli
+                    // Kita tidak mereset isLogCaptured agar data tidak hilang tertimpa
+                });
+            }
+        });
+
+        /* --- 4. FUNGSI PEMBANTU (HELPER) --- */
+        function getMatrixFromVideo(video) {
+            const canvas = document.createElement('canvas');
+            canvas.width = GRID_SIZE; canvas.height = GRID_SIZE;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, GRID_SIZE, GRID_SIZE);
+            const imgData = ctx.getImageData(0, 0, GRID_SIZE, GRID_SIZE).data;
+
+            let result = "";
+            for (let y = 0; y < GRID_SIZE; y++) {
+                let row = "";
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const i = (y * GRID_SIZE + x) * 4;
+                    const avg = (imgData[i] + imgData[i+1] + imgData[i+2]) / 3;
+                    row += (avg < 100 ? "0" : "1") + " ";
+                }
+                result += row + "\n";
+            }
+            return result;
+        }
+
+        function compileFinalLog(successData, markerName) {
+            finalLogContent = "LAPORAN ANALISIS MATRIKS (FIDUCIAL MARKER)\n";
+            finalLogContent += "Objek Terdeteksi: " + markerName + "\n";
+            finalLogContent += "========================================\n\n";
+            
+            // Tulis Buffer (Gagal)
+            matrixBuffer.forEach((frame, index) => {
+                finalLogContent += `[FRAME BUFFER -${BUFFER_SIZE - index}] Status: SEARCHING\n`;
+                finalLogContent += `Waktu: ${frame.timestamp}\n`;
+                finalLogContent += `--------------------------------\n`;
+                finalLogContent += frame.data;
+                finalLogContent += `--------------------------------\n\n`;
+            });
+
+            // Tulis Sukses
+            finalLogContent += `\n################################\n`;
+            finalLogContent += `[FRAME PEMICU] Status: MATCH FOUND!\n`;
+            finalLogContent += `Waktu: ${new Date().toLocaleTimeString()}\n`;
+            finalLogContent += `################################\n`;
+            finalLogContent += successData;
+            finalLogContent += `################################\n`;
+        }
+
+        function downloadLog() {
+            const blob = new Blob([finalLogContent], { type: "text/plain" });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "Bukti_Analisis_Skripsi.txt";
+            link.click();
+        }
+    </script>
+
+</body>
+</html>

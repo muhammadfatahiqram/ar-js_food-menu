@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="id" class="ar-mode">
+<head>
+    <meta charset="UTF-8">
+    <title>Atariki Japan AR</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
+    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+    
+    <script>
+        /* global AFRAME, THREE */
+
+        // 1. DETEKTOR SENTUHAN (Gesture Detector)
+        AFRAME.registerComponent("gesture-detector", {
+          schema: { element: { default: "" } },
+          init: function() {
+            this.targetElement = this.data.element && document.querySelector(this.data.element);
+            if (!this.targetElement) { this.targetElement = this.el; }
+            this.internalState = { previousState: null };
+            this.emitGestureEvent = this.emitGestureEvent.bind(this);
+            this.targetElement.addEventListener("touchstart", this.emitGestureEvent);
+            this.targetElement.addEventListener("touchend", this.emitGestureEvent);
+            this.targetElement.addEventListener("touchmove", this.emitGestureEvent);
+          },
+          remove: function() {
+            this.targetElement.removeEventListener("touchstart", this.emitGestureEvent);
+            this.targetElement.removeEventListener("touchend", this.emitGestureEvent);
+            this.targetElement.removeEventListener("touchmove", this.emitGestureEvent);
+          },
+          emitGestureEvent: function(event) {
+            const currentState = this.getTouchState(event);
+            const previousState = this.internalState.previousState;
+            const gestureContinues = previousState && currentState && currentState.touchCount == previousState.touchCount;
+            const gestureEnded = previousState && !gestureContinues;
+            const gestureStarted = currentState && !gestureContinues;
+
+            if (gestureEnded) {
+              const eventName = this.getEventPrefix(previousState.touchCount) + "fingerend";
+              this.el.emit(eventName, previousState);
+              this.internalState.previousState = null;
+            }
+            if (gestureStarted) {
+              currentState.startTime = performance.now();
+              currentState.startPosition = currentState.position;
+              currentState.startSpread = currentState.spread;
+              const eventName = this.getEventPrefix(currentState.touchCount) + "fingerstart";
+              this.el.emit(eventName, currentState);
+              this.internalState.previousState = currentState;
+            }
+            if (gestureContinues) {
+              const eventElapsed = performance.now() - previousState.startTime;
+              const eventName = this.getEventPrefix(currentState.touchCount) + "fingermove";
+              const eventDetail = {
+                positionChange: {
+                  x: currentState.position.x - previousState.position.x,
+                  y: currentState.position.y - previousState.position.y
+                },
+                spreadChange: currentState.spread - previousState.spread,
+                startSpread: currentState.startSpread,
+                position: currentState.position,
+                spread: currentState.spread
+              };
+              this.el.emit(eventName, eventDetail);
+              this.internalState.previousState = currentState;
+            }
+          },
+          getTouchState: function(event) {
+            if (event.touches.length === 0) { return null; }
+            const touchList = [];
+            for (let i = 0; i < event.touches.length; i++) { touchList.push(event.touches[i]); }
+            const touchState = { touchCount: touchList.length };
+            const centerPositionRawX = touchList.reduce((sum, touch) => sum + touch.clientX, 0) / touchList.length;
+            const centerPositionRawY = touchList.reduce((sum, touch) => sum + touch.clientY, 0) / touchList.length;
+            touchState.position = { x: centerPositionRawX, y: centerPositionRawY };
+            if (touchList.length >= 2) {
+              const spread = Math.abs(touchList[0].clientX - touchList[1].clientX) + Math.abs(touchList[0].clientY - touchList[1].clientY);
+              touchState.spread = spread;
+            }
+            return touchState;
+          },
+          getEventPrefix: function(touchCount) {
+            const numberNames = ["one", "two", "three", "many"];
+            return numberNames[Math.min(touchCount, 4) - 1];
+          }
+        });
+
+        // 2. PENGENDALI MODEL (Gesture Handler)
+        AFRAME.registerComponent("gesture-handler", {
+          schema: {
+            enabled: { default: true },
+            rotationFactor: { default: 5 },
+            minScale: { default: 0.5 },
+            maxScale: { default: 15 },
+          },
+          init: function() {
+            this.handleScale = this.handleScale.bind(this);
+            this.handleRotation = this.handleRotation.bind(this);
+            this.isVisible = false;
+
+            this.el.sceneEl.addEventListener("markerFound", (e) => { this.isVisible = true; });
+            this.el.sceneEl.addEventListener("markerLost", (e) => { this.isVisible = false; });
+          },
+          update: function() {
+            if (this.data.enabled) {
+              this.el.sceneEl.addEventListener("onefingermove", this.handleRotation);
+              this.el.sceneEl.addEventListener("twofingermove", this.handleScale);
+            } else {
+              this.el.sceneEl.removeEventListener("onefingermove", this.handleRotation);
+              this.el.sceneEl.removeEventListener("twofingermove", this.handleScale);
+            }
+          },
+          remove: function() {
+            this.el.sceneEl.removeEventListener("onefingermove", this.handleRotation);
+            this.el.sceneEl.removeEventListener("twofingermove", this.handleScale);
+          },
+          
+          handleRotation: function(event) {
+            if (this.isVisible) {
+              this.el.object3D.rotation.y += event.detail.positionChange.x * this.data.rotationFactor * 0.005;
+              this.el.object3D.rotation.x += event.detail.positionChange.y * this.data.rotationFactor * 0.005;
+            }
+          },
+
+          handleScale: function(event) {
+            if (this.isVisible) {
+              var currentScale = this.el.object3D.scale.x;
+              var zoomSpeed = 0.05; 
+
+              if (event.detail.spreadChange > 0) {
+                currentScale += zoomSpeed;
+              } else if (event.detail.spreadChange < 0) {
+                currentScale -= zoomSpeed;
+              }
+
+              if (currentScale < this.data.minScale) {
+                  currentScale = this.data.minScale;
+              }
+              if (currentScale > this.data.maxScale) {
+                  currentScale = this.data.maxScale;
+              }
+
+              this.el.object3D.scale.set(currentScale, currentScale, currentScale);
+            }
+          }
+        });
+    </script>
+</head>
+
+<body class="ar-mode">
+
+    <a href="menu.html" id="btn-back">← Kembali</a>
+
+    <div class="ar-ui-container">
+        <div class="top-header">
+            <h1 id="food-name">Cari Marker...</h1>
+        </div>
+        <div class="bottom-footer">
+            <h2 id="food-price">--</h2>
+        </div>
+    </div>
+
+    <a-scene 
+        embedded 
+        arjs="trackingMethod: best; sourceType: webcam; debugUIEnabled: true; detectionMode: mono; sourceWidth:1280; sourceHeight:960; displayWidth: 1280; displayHeight: 960;"
+        renderer="logarithmicDepthBuffer: true; precision: medium;"
+        vr-mode-ui="enabled: false"
+        gesture-detector 
+        id="scene">
+
+        <a-light type="ambient" color="#ffffff" intensity="1.2"></a-light>
+        <a-light type="directional" color="#ffffff" intensity="1" position="-1 1 0"></a-light>
+
+        <a-marker 
+            type="pattern" 
+            url="assets/marker_mazesoba_ramen.patt" 
+            id="m1" 
+            emitevents="true"
+            raycaster="objects: .clickable"
+            cursor="fuse: false; rayOrigin: mouse;">
+            
+            <a-entity 
+                position="0 0 0" 
+                scale="0.5 0.5 0.5" 
+                class="clickable"
+                gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;"
+                gltf-model="assets/asset_mazesoba_ramen.glb"
+                animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear">
+            </a-entity>
+        </a-marker>
+
+        <a-marker 
+            type="pattern" 
+            url="assets/marker-karage.patt" 
+            id="m2" 
+            emitevents="true"
+            raycaster="objects: .clickable"
+            cursor="fuse: false; rayOrigin: mouse;">
+            
+            <a-entity 
+                position="0 0 0" 
+                scale="0.5 0.5 0.5" 
+                class="clickable"
+                gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;"
+                gltf-model="assets/asset_karage.glb"
+                animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear">
+            </a-entity>
+        </a-marker>
+
+        <a-marker 
+            type="pattern" 
+            url="assets/marker-gyoza.patt" 
+            id="m3" 
+            emitevents="true"
+            raycaster="objects: .clickable"
+            cursor="fuse: false; rayOrigin: mouse;">
+
+            <a-entity 
+                position="0 0 0" 
+                scale="0.5 0.5 0.5" 
+                class="clickable"
+                gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;"
+                gltf-model="assets/asset-gyoza.glb"
+                animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear">
+            </a-entity>
+        </a-marker>
+
+        <a-marker 
+            type="pattern" 
+            url="assets/marker_pudding.patt" 
+            id="m4" 
+            emitevents="true"
+            raycaster="objects: .clickable"
+            cursor="fuse: false; rayOrigin: mouse;">
+
+            <a-entity 
+                position="0 0 0" 
+                scale="0.5 0.5 0.5" 
+                class="clickable"
+                gesture-handler="minScale: 0.1; maxScale: 10; rotationFactor: 5;"
+                gltf-model="assets/asset_pudding.glb"
+                animation="property: rotation; to: 0 360 0; loop: true; dur: 15000; easing: linear">
+            </a-entity>
+        </a-marker>
+
+        <a-entity camera></a-entity>
+    </a-scene>
+
+    <script>
+        const menuData = {
+            "m1": { name: "Mazesoba Ramen", price: "Rp 10.000" },
+            "m2": { name: "Karaage",        price: "Rp 20.000" },
+            "m3": { name: "Gyoza",          price: "Rp 30.000" },
+            "m4": { name: "Pudding",        price: "Rp 40.000" }
+        };
+
+        const nameEl = document.getElementById('food-name');
+        const priceEl = document.getElementById('food-price');
+        const priceContainer = document.querySelector('.bottom-footer h2');
+
+        priceContainer.style.display = 'none';
+
+        function showInfo(id) {
+            if(menuData[id]) {
+                nameEl.innerText = menuData[id].name;
+                priceEl.innerText = menuData[id].price;
+                priceContainer.style.display = 'inline-block';
+            }
+        }
+
+        function hideInfo() {
+            nameEl.innerText = "Cari Marker...";
+            priceContainer.style.display = 'none';
+        }
+
+        Object.keys(menuData).forEach(markerId => {
+            const marker = document.getElementById(markerId);
+            if (marker) {
+                marker.addEventListener('markerFound', () => showInfo(markerId));
+                marker.addEventListener('markerLost', () => hideInfo());
+            }
+        });
+    </script>
+</body>
+</html>
